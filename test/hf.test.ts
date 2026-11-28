@@ -142,4 +142,25 @@ describe('stocking seed sources', () => {
     const rows = recentOnly(stockingsFromTable(table, c), c, Date.parse('2026-11-28T00:00:00Z'));
     expect(rows).toEqual([{ water: 'FAIRMONT POND', county: 'SALT LAKE', species: 'RAINBOW', quantity: 1200, stocked_on: '2026-11-24' }]);
   });
+  it('reads Montana ArcGIS records with epoch dates', () => {
+    const rows = stockingsFromJson(
+      { features: [{ attributes: { WATERBODY: 'Placid Lake', SPECIES: 'Westslope Cutthroat Trout', NUMFISH: 11900, PLANTDATE: 1790640000000 } }] },
+      cfg('mt-fish-stocking'),
+    );
+    expect(rows[0]).toEqual({ water: 'Placid Lake', county: null, species: 'Westslope Cutthroat Trout', quantity: 11900, stocked_on: '2026-09-29' });
+  });
+  it('strips repeated column labels from the Colorado table', () => {
+    const html = '<table><tr><th>Body of Water</th><th>Region</th><th>Report Date</th><th>Link</th></tr>' +
+      '<tr><td>Carter Reservoir <span>BODY OF WATER</span></td><td>northeast <span>REGION</span></td><td>11/27/2026 <span>REPORT DATE</span></td><td>Atlas</td></tr></table>';
+    const c = cfg('co-stocking-report');
+    const table = extractTables(html).find((t) => t[0]?.join(' ').toLowerCase().includes(c.headerMatch.toLowerCase()))!;
+    expect(stockingsFromTable(table, c)[0]).toMatchObject({ water: 'Carter Reservoir', species: 'Catchable trout', stocked_on: '2026-11-27' });
+  });
+  it('reads the California planting schedule', () => {
+    const html = '<table><tr><th>Week of Plant</th><th>Water Name</th><th>Counties</th><th>Species</th></tr>' +
+      '<tr><td>11/30/2026-12/6/2026</td><td>Hollenbeck Park Lake <a>View Water Info</a></td><td>Los Angeles</td><td>Trout</td></tr></table>';
+    const c = cfg('ca-fish-plants');
+    const table = extractTables(html).find((t) => t[0]?.join(' ').toLowerCase().includes(c.headerMatch.toLowerCase()))!;
+    expect(stockingsFromTable(table, c)[0]).toEqual({ water: 'Hollenbeck Park Lake', county: 'Los Angeles', species: 'Trout', quantity: null, stocked_on: '2026-11-30' });
+  });
 });
