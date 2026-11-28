@@ -76,7 +76,7 @@ export function parseStockDate(raw: string | number | null | undefined, now = ne
   const s = String(raw).trim();
   let m = s.match(/^(\d{4})-(\d{2})-(\d{2})/);
   if (m) return `${m[1]}-${m[2]}-${m[3]}`;
-  m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{2,4})/);
+  m = s.match(/(?:^|\s)(\d{1,2})\/(\d{1,2})\/(\d{4}|\d{2}\b)/);
   if (m) {
     const y = m[3].length === 2 ? 2000 + Number(m[3]) : Number(m[3]);
     return `${y}-${m[1].padStart(2, '0')}-${m[2].padStart(2, '0')}`;
@@ -89,6 +89,13 @@ export function parseStockDate(raw: string | number | null | undefined, now = ne
     return `${y}-${String(mon).padStart(2, '0')}-${m[2].padStart(2, '0')}`;
   }
   return null;
+}
+
+/** Remove a column name repeated at the start or end of a cell (any case), as responsive tables do for phones. */
+function stripLabel(cell: string, label?: string): string {
+  if (!label || label.trim().length < 3) return cell;
+  const l = label.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return cell.replace(new RegExp(`^${l}\\s*:?\\s*|\\s*${l}\\s*:?$`, 'i'), '').trim();
 }
 
 function col(header: string[], name?: string): number {
@@ -110,7 +117,7 @@ export function stockingsFromTable(table: Table, cfg: StockingConfig): Stocking[
   const strip = cfg.waterStrip ? new RegExp(cfg.waterStrip, 'i') : null;
   for (const raw of rows) {
     // Some responsive tables repeat the column name inside each cell ("Carter Reservoir BODY OF WATER").
-    const r = raw.map((v, i) => (header[i] && header[i].length > 2 ? (v ?? '').split(header[i].toUpperCase()).join(' ') : v ?? '').replace(/\s+/g, ' ').trim());
+    const r = raw.map((v, i) => stripLabel((v ?? '').replace(/\s+/g, ' ').trim(), header[i]));
     let cell = r[w] ?? '';
     if (strip) cell = cell.replace(strip, '').trim();
     if (!cell) continue;
@@ -222,6 +229,14 @@ export const STOCKING_SEED: Omit<StockingSource, 'last_checked' | 'fail_count'>[
     url: 'https://dwr.virginia.gov/fishing/trout-stocking-schedule/',
     link_url: 'https://dwr.virginia.gov/fishing/trout-stocking-schedule/', format: 'html',
     config: JSON.stringify({ headerMatch: 'Waterbody', water: 'Waterbody', county: 'County', species: 'Species', date: 'Date', waterStrip: '\\s*\\[.*$' }),
+    check_minutes: 720, active: 1,
+  },
+  {
+    // NM only posts PDFs: JP uploads each weekly report, scripts/stocking/nm_pdf.py in the draw-odds repo turns it into JSON.
+    id: 'nm-stocking-report', state: 'NM', name: 'New Mexico Department of Wildlife stocking report',
+    url: 'https://cdn.jsdelivr.net/gh/joeeperry33-cmd/hornandfin-draw-odds@main/data/stocking/nm.json',
+    link_url: 'https://wildlife.dgf.nm.gov/fishing/weekly-report/', format: 'json',
+    config: JSON.stringify({ items: 'rows', water: 'water', species: 'species', quantity: 'quantity', date: 'stocked_on' }),
     check_minutes: 720, active: 1,
   },
   {
