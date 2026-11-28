@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { splitWater, followMatches, parseStockDate, stockingsFromJson, stockingsFromTable, STOCKING_SEED } from '../src/hf/stocking';
+import { splitWater, followMatches, parseStockDate, stockingsFromJson, stockingsFromTable, recentOnly, STOCKING_SEED } from '../src/hf/stocking';
 import { extractTables } from '../src/parsers/table';
 import { oddsAt, waterKey } from '../src/hf/tools';
 import { chunkPage, cleanPoints, stateCode } from '../src/hf/data';
@@ -132,5 +132,14 @@ describe('stocking seed sources', () => {
     expect(rows[0].water).toBe('WAVERLY LK');
     expect(rows[0].quantity).toBe(1000);
     expect(rows[0].stocked_on).toBe('2026-11-23');
+  });
+  it('reads the Utah stocking report and keeps recent rows only', () => {
+    const html = '<table><tr><th>Water name</th><th>County</th><th>Species</th><th>Quantity</th><th>Average length</th><th>Date stocked</th></tr>' +
+      '<tr><td>ACADEMY MILL RES</td><td>SANPETE</td><td>TIGER TROUT</td><td>3014</td><td>2.87</td><td>07/14/2026</td></tr>' +
+      '<tr><td>FAIRMONT POND</td><td>SALT LAKE</td><td>RAINBOW</td><td>1200</td><td>10.1</td><td>11/24/2026</td></tr></table>';
+    const c = cfg('ut-fish-stocking');
+    const table = extractTables(html).find((t) => t[0]?.join(' ').toLowerCase().includes(c.headerMatch.toLowerCase()))!;
+    const rows = recentOnly(stockingsFromTable(table, c), c, Date.parse('2026-11-28T00:00:00Z'));
+    expect(rows).toEqual([{ water: 'FAIRMONT POND', county: 'SALT LAKE', species: 'RAINBOW', quantity: 1200, stocked_on: '2026-11-24' }]);
   });
 });

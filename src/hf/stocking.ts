@@ -35,6 +35,8 @@ export interface StockingConfig {
   quantity?: string;
   /** Fixed species when the report doesn't say. */
   fixedSpecies?: string;
+  /** Keep only stockings from the last N days (for year-to-date reports with thousands of rows). */
+  sinceDays?: number;
   /** Regex with named groups (water, county) applied to the water cell, for reports that pack both into one cell. */
   waterRegex?: string;
   /** County codes used inside the water cell, e.g. {"CLAR":"Clark"}. */
@@ -139,6 +141,12 @@ export function stockingsFromJson(data: unknown, cfg: StockingConfig): Stocking[
     .filter((s) => s.water);
 }
 
+export function recentOnly(rows: Stocking[], cfg: StockingConfig, now = Date.now()): Stocking[] {
+  if (!cfg.sinceDays) return rows;
+  const since = new Date(now - cfg.sinceDays * 86_400_000).toISOString().slice(0, 10);
+  return rows.filter((r) => r.stocked_on && r.stocked_on >= since);
+}
+
 export async function readStockingSource(env: Env, src: StockingSource): Promise<Stocking[]> {
   if (!(await robotsAllows(src.url, env.USER_AGENT))) throw new Error('disallowed by robots.txt');
   const res = await fetch(src.url, {
@@ -148,7 +156,7 @@ export async function readStockingSource(env: Env, src: StockingSource): Promise
   });
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
   const cfg = JSON.parse(src.config) as StockingConfig;
-  if (src.format === 'json') return stockingsFromJson(await res.json(), cfg);
+  if (src.format === 'json') return recentOnly(stockingsFromJson(await res.json(), cfg), cfg);
   const text = await res.text();
   const tables = src.format === 'csv' ? [parseCsv(text)] : extractTables(text);
   const table =
@@ -156,7 +164,7 @@ export async function readStockingSource(env: Env, src: StockingSource): Promise
       ? tables[cfg.tableIndex]
       : tables.find((t) => t[0]?.join(' ').toLowerCase().includes((cfg.headerMatch ?? cfg.water).toLowerCase()));
   if (!table) throw new Error(`no matching table among ${tables.length}`);
-  return stockingsFromTable(table, cfg);
+  return recentOnly(stockingsFromTable(table, cfg), cfg);
 }
 
 
@@ -175,6 +183,13 @@ export const STOCKING_SEED: Omit<StockingSource, 'last_checked' | 'fail_count'>[
     url: 'https://myodfw.com/fishing/species/trout/stocking-schedule',
     link_url: 'https://myodfw.com/fishing/species/trout/stocking-schedule', format: 'html',
     config: JSON.stringify({ headerMatch: 'Waterbody', water: 'Waterbody', date: 'Week of', quantity: 'Total', fixedSpecies: 'Rainbow trout' }),
+    check_minutes: 720, active: 1,
+  },
+  {
+    id: 'ut-fish-stocking', state: 'UT', name: 'Utah DWR fish stocking report',
+    url: 'https://dwrapps.utah.gov/fishstocking/Fish',
+    link_url: 'https://dwrapps.utah.gov/fishstocking/Fish', format: 'html',
+    config: JSON.stringify({ headerMatch: 'Water name', water: 'Water name', county: 'County', species: 'Species', quantity: 'Quantity', date: 'Date stocked', sinceDays: 45 }),
     check_minutes: 720, active: 1,
   },
 ];
