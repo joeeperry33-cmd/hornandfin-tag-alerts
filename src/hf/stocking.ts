@@ -232,6 +232,14 @@ export const STOCKING_SEED: Omit<StockingSource, 'last_checked' | 'fail_count'>[
     check_minutes: 720, active: 1,
   },
   {
+    // NM only posts PDFs: JP uploads each weekly report, scripts/stocking/nm_pdf.py in the draw-odds repo turns it into JSON.
+    id: 'nm-stocking-report', state: 'NM', name: 'New Mexico Department of Wildlife stocking report',
+    url: 'https://cdn.jsdelivr.net/gh/joeeperry33-cmd/hornandfin-draw-odds@main/data/stocking/nm.json',
+    link_url: 'https://wildlife.dgf.nm.gov/fishing/weekly-report/', format: 'json',
+    config: JSON.stringify({ items: 'rows', water: 'water', species: 'species', quantity: 'quantity', date: 'stocked_on' }),
+    check_minutes: 720, active: 1,
+  },
+  {
     id: 'ca-fish-plants', state: 'CA', name: 'CDFW fish planting schedule',
     url: 'https://nrm.dfg.ca.gov/FishPlants/',
     link_url: 'https://nrm.dfg.ca.gov/FishPlants/', format: 'html',
