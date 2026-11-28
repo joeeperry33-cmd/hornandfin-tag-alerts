@@ -37,6 +37,8 @@ export interface StockingConfig {
   fixedSpecies?: string;
   /** Keep only stockings from the last N days (for year-to-date reports with thousands of rows). */
   sinceDays?: number;
+  /** Regex removed from the water name, e.g. "View Water.*$" for a link label inside the cell. */
+  waterStrip?: string;
   /** Regex with named groups (water, county) applied to the water cell, for reports that pack both into one cell. */
   waterRegex?: string;
   /** County codes used inside the water cell, e.g. {"CLAR":"Clark"}. */
@@ -65,8 +67,12 @@ export interface Stocking {
 const MONTHS: Record<string, number> = { jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12 };
 
 /** Turn the date formats state reports use into YYYY-MM-DD. */
-export function parseStockDate(raw: string | null | undefined, now = new Date()): string | null {
-  if (!raw) return null;
+export function parseStockDate(raw: string | number | null | undefined, now = new Date()): string | null {
+  if (raw === null || raw === undefined || raw === '') return null;
+  if (typeof raw === 'number' || /^\d{11,13}$/.test(String(raw).trim())) {
+    const d = new Date(Number(raw));
+    return Number.isNaN(d.getTime()) ? null : d.toISOString().slice(0, 10);
+  }
   const s = String(raw).trim();
   let m = s.match(/^(\d{4})-(\d{2})-(\d{2})/);
   if (m) return `${m[1]}-${m[2]}-${m[3]}`;
@@ -101,8 +107,12 @@ export function stockingsFromTable(table: Table, cfg: StockingConfig): Stocking[
   const d = col(header, cfg.date);
   const q = col(header, cfg.quantity);
   const out: Stocking[] = [];
-  for (const r of rows) {
-    const cell = (r[w] ?? '').replace(/\s+/g, ' ').trim();
+  const strip = cfg.waterStrip ? new RegExp(cfg.waterStrip, 'i') : null;
+  for (const raw of rows) {
+    // Some responsive tables repeat the column name inside each cell ("Carter Reservoir BODY OF WATER").
+    const r = raw.map((v, i) => (header[i] && header[i].length > 2 ? (v ?? '').split(header[i].toUpperCase()).join(' ') : v ?? '').replace(/\s+/g, ' ').trim());
+    let cell = r[w] ?? '';
+    if (strip) cell = cell.replace(strip, '').trim();
     if (!cell) continue;
     const packed = splitWater(cell, cfg);
     const qty = q >= 0 ? parseInt((r[q] ?? '').replace(/[^0-9]/g, ''), 10) : NaN;
@@ -128,14 +138,15 @@ export function stockingsFromJson(data: unknown, cfg: StockingConfig): Stocking[
   return list
     .map((row) => {
       const v = (k?: string) => (k ? at(row, k) : undefined);
-      const water = String(v(cfg.water) ?? '').trim();
+      let water = String(v(cfg.water) ?? '').trim();
+      if (cfg.waterStrip) water = water.replace(new RegExp(cfg.waterStrip, 'i'), '').trim();
       const qty = parseInt(String(v(cfg.quantity) ?? '').replace(/[^0-9]/g, ''), 10);
       return {
         water: water.slice(0, 140),
         county: cfg.county ? String(v(cfg.county) ?? '').replace(/ county$/i, '').trim() || null : null,
         species: cfg.species ? String(v(cfg.species) ?? '').trim() || null : cfg.fixedSpecies ?? null,
         quantity: Number.isFinite(qty) ? qty : null,
-        stocked_on: parseStockDate(v(cfg.date) as string | undefined),
+        stocked_on: parseStockDate(v(cfg.date) as string | number | undefined),
       };
     })
     .filter((s) => s.water);
@@ -192,6 +203,27 @@ export const STOCKING_SEED: Omit<StockingSource, 'last_checked' | 'fail_count'>[
     config: JSON.stringify({ headerMatch: 'Water name', water: 'Water name', county: 'County', species: 'Species', quantity: 'Quantity', date: 'Date stocked', sinceDays: 45 }),
     check_minutes: 720, active: 1,
   },
+  {
+    id: 'mt-fish-stocking', state: 'MT', name: 'Montana FWP fish stocking records',
+    url: 'https://fwp-gis.mt.gov/arcgis/rest/services/fish/fishViewer/MapServer/38/query?where=1%3D1&outFields=WATERBODY,SPECIES,NUMFISH,PLANTDATE&orderByFields=PLANTDATE+DESC&resultRecordCount=300&returnGeometry=false&f=json',
+    link_url: 'https://myfwp.mt.gov/fishMT/plants/plantsearchgrid', format: 'json',
+    config: JSON.stringify({ items: 'features', water: 'attributes.WATERBODY', species: 'attributes.SPECIES', quantity: 'attributes.NUMFISH', date: 'attributes.PLANTDATE', sinceDays: 400 }),
+    check_minutes: 720, active: 1,
+  },
+  {
+    id: 'co-stocking-report', state: 'CO', name: 'Colorado Parks and Wildlife fish stocking report',
+    url: 'https://cpw.state.co.us/activities/fishing/fishing-awards-and-records/fish-stocking-report',
+    link_url: 'https://cpw.state.co.us/activities/fishing/fishing-awards-and-records/fish-stocking-report', format: 'html',
+    config: JSON.stringify({ headerMatch: 'Body of Water', water: 'Body of Water', date: 'Report Date', fixedSpecies: 'Catchable trout' }),
+    check_minutes: 720, active: 1,
+  },
+  {
+    id: 'ca-fish-plants', state: 'CA', name: 'CDFW fish planting schedule',
+    url: 'https://nrm.dfg.ca.gov/FishPlants/',
+    link_url: 'https://nrm.dfg.ca.gov/FishPlants/', format: 'html',
+    config: JSON.stringify({ headerMatch: 'Water Name', water: 'Water Name', county: 'Counties', species: 'Species', date: 'Week of Plant', waterStrip: '\\s*View Water.*$' }),
+    check_minutes: 720, active: 1,
+  },
 ];
 
 export async function seedStockingSources(env: Env): Promise<void> {
@@ -205,7 +237,15 @@ export async function seedStockingSources(env: Env): Promise<void> {
 }
 
 /** Recent stockings in a state for the public state pages (newest first). */
-export async function recentStockings(env: Env, state: string, days = 60, limit = 40) {
+export async function recentStockings(env: Env, state: string, days = 60, limit = 40): Promise<{ state: string; stockings: unknown[]; sources: { name: string; url: string }[]; older?: boolean }> {
+  const out = await recentWithin(env, state, days, limit);
+  if (out.stockings.length || days >= 400) return out;
+  // Off season: show the latest stockings from the past year instead of nothing.
+  const older = await recentWithin(env, state, 400, 15);
+  return { ...older, older: older.stockings.length > 0 };
+}
+
+async function recentWithin(env: Env, state: string, days: number, limit: number) {
   const since = new Date(Date.now() - days * 86_400_000).toISOString().slice(0, 10);
   const { results } = await env.DB.prepare(
     `SELECT r.water, r.county, r.species, r.quantity, r.stocked_on, s.name AS source, s.link_url
