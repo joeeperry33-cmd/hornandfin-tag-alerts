@@ -4,7 +4,7 @@ import { escapeHtml, json, normalizeEmail, nowIso, randomToken, STATES } from '.
 import { askDesk, callClaude, checkLimit, cleanHistory, PLANNER_BRIEF, planPrompt, QUICK_MODEL, recordUsage, type PlanInput } from './claude';
 import { cleanPoints, importRulebook, pointsReport, savePoints, syncListings } from './data';
 import { mcpEndpoint } from './mcp';
-import { checkStocking, sendStockingAlerts, stockedWaters } from './stocking';
+import { checkStocking, recentStockings, sendStockingAlerts, stockedWaters } from './stocking';
 import { findOutfitters, getDrawOdds, waterKey } from './tools';
 
 /** Horn & Fin tools routes. Returns null when the path isn't one of ours. */
@@ -49,6 +49,11 @@ export async function hfRoute(env: Env, req: Request, url: URL, path: string, co
     const state = (url.searchParams.get('state') ?? '').toUpperCase();
     if (!STATES[state]) return json({ waters: [] }, 200, cors);
     return json({ waters: await stockedWaters(env, state, url.searchParams.get('q') ?? '') }, 200, cors);
+  }
+  if (sub === 'stocking/recent') {
+    const state = (url.searchParams.get('state') ?? '').toUpperCase();
+    if (!STATES[state]) return json({ error: 'state required' }, 400, cors);
+    return json(await recentStockings(env, state), 200, { ...cors, 'cache-control': 'public, max-age=1800' });
   }
   if (sub === 'stocking/follow' && req.method === 'POST') return stockingFollow(env, b, cors);
   if (sub === 'stocking/confirm') {
