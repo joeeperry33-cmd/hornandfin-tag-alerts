@@ -159,8 +159,54 @@ export async function readStockingSource(env: Env, src: StockingSource): Promise
   return stockingsFromTable(table, cfg);
 }
 
+
+/** State stocking reports we read. New entries are added to stocking_sources on the next run (existing rows,
+ *  including ones turned off by hand, are left alone). Only official state agency reports. */
+export const STOCKING_SEED: Omit<StockingSource, 'last_checked' | 'fail_count'>[] = [
+  {
+    id: 'id-fish-stocking', state: 'ID', name: 'Idaho Fish and Game fish stocking records',
+    url: 'https://idfg.idaho.gov/ifwis/fishingplanner/api/2.0/stocking/?limit=250&offset=0&sort=stocked&order=desc',
+    link_url: 'https://idfg.idaho.gov/ifwis/fishingplanner/stocking/', format: 'json',
+    config: JSON.stringify({ items: 'rows', water: 'name', county: 'loc', species: 'spp', date: 'stocked', quantity: 'n' }),
+    check_minutes: 720, active: 1,
+  },
+  {
+    id: 'or-trout-schedule', state: 'OR', name: 'ODFW trout stocking schedule',
+    url: 'https://myodfw.com/fishing/species/trout/stocking-schedule',
+    link_url: 'https://myodfw.com/fishing/species/trout/stocking-schedule', format: 'html',
+    config: JSON.stringify({ headerMatch: 'Waterbody', water: 'Waterbody', date: 'Week of', quantity: 'Total', fixedSpecies: 'Rainbow trout' }),
+    check_minutes: 720, active: 1,
+  },
+];
+
+export async function seedStockingSources(env: Env): Promise<void> {
+  await env.DB.batch(
+    STOCKING_SEED.map((s) =>
+      env.DB.prepare(
+        'INSERT OR IGNORE INTO stocking_sources (id, state, name, url, link_url, format, config, check_minutes, active) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      ).bind(s.id, s.state, s.name, s.url, s.link_url, s.format, s.config, s.check_minutes, s.active),
+    ),
+  );
+}
+
+/** Recent stockings in a state for the public state pages (newest first). */
+export async function recentStockings(env: Env, state: string, days = 60, limit = 40) {
+  const since = new Date(Date.now() - days * 86_400_000).toISOString().slice(0, 10);
+  const { results } = await env.DB.prepare(
+    `SELECT r.water, r.county, r.species, r.quantity, r.stocked_on, s.name AS source, s.link_url
+       FROM stocking_reports r JOIN stocking_sources s ON s.id = r.source_id
+      WHERE r.state = ? AND s.active = 1 AND r.stocked_on IS NOT NULL AND r.stocked_on >= ? AND r.stocked_on <= ?
+      ORDER BY r.stocked_on DESC, r.water LIMIT ?`,
+  )
+    .bind(state, since, new Date(Date.now() + 14 * 86_400_000).toISOString().slice(0, 10), limit)
+    .all<{ water: string; county: string | null; species: string | null; quantity: number | null; stocked_on: string; source: string; link_url: string }>();
+  const sources = [...new Map(results.map((r) => [r.link_url, { name: r.source, url: r.link_url }])).values()];
+  return { state, stockings: results.map(({ source, link_url, ...r }) => r), sources };
+}
+
 /** Read every due source and store new stockings. The first read of a source is the baseline: no alerts for it. */
 export async function checkStocking(env: Env, onlyId?: string): Promise<{ checked: number; added: number; errors: string[] }> {
+  await seedStockingSources(env).catch((e) => console.log('stocking seed failed', String(e)));
   const { results: sources } = await env.DB.prepare(onlyId ? 'SELECT * FROM stocking_sources WHERE id = ?' : 'SELECT * FROM stocking_sources WHERE active = 1')
     .bind(...(onlyId ? [onlyId] : []))
     .all<StockingSource>();
