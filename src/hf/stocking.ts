@@ -218,6 +218,13 @@ export const STOCKING_SEED: Omit<StockingSource, 'last_checked' | 'fail_count'>[
     check_minutes: 720, active: 1,
   },
   {
+    id: 'va-trout-stocking', state: 'VA', name: 'Virginia DWR daily trout stocking schedule',
+    url: 'https://dwr.virginia.gov/fishing/trout-stocking-schedule/',
+    link_url: 'https://dwr.virginia.gov/fishing/trout-stocking-schedule/', format: 'html',
+    config: JSON.stringify({ headerMatch: 'Waterbody', water: 'Waterbody', county: 'County', species: 'Species', date: 'Date', waterStrip: '\\s*\\[.*$' }),
+    check_minutes: 720, active: 1,
+  },
+  {
     id: 'ca-fish-plants', state: 'CA', name: 'CDFW fish planting schedule',
     url: 'https://nrm.dfg.ca.gov/FishPlants/',
     link_url: 'https://nrm.dfg.ca.gov/FishPlants/', format: 'html',

@@ -163,4 +163,11 @@ describe('stocking seed sources', () => {
     const table = extractTables(html).find((t) => t[0]?.join(' ').toLowerCase().includes(c.headerMatch.toLowerCase()))!;
     expect(stockingsFromTable(table, c)[0]).toEqual({ water: 'Hollenbeck Park Lake', county: 'Los Angeles', species: 'Trout', quantity: null, stocked_on: '2026-11-30' });
   });
+  it('reads the Virginia daily trout stocking table', () => {
+    const html = '<table><tr><th>Date</th><th>County</th><th>Waterbody</th><th>Category</th><th>Species Stocked</th></tr>' +
+      '<tr><td>November 24, 2026</td><td>Madison County</td><td>Rose River [Heritage Day Water]</td><td>A</td><td>Rainbow Trout</td></tr></table>';
+    const c = cfg('va-trout-stocking');
+    const table = extractTables(html).find((t) => t[0]?.join(' ').toLowerCase().includes(c.headerMatch.toLowerCase()))!;
+    expect(stockingsFromTable(table, c)[0]).toEqual({ water: 'Rose River', county: 'Madison', species: 'Rainbow Trout', quantity: null, stocked_on: '2026-11-24' });
+  });
 });
