@@ -151,10 +151,13 @@ describe('stocking seed sources', () => {
   });
   it('strips repeated column labels from the Colorado table', () => {
     const html = '<table><tr><th>Body of Water</th><th>Region</th><th>Report Date</th><th>Link</th></tr>' +
-      '<tr><td>Carter Reservoir <span>BODY OF WATER</span></td><td>northeast <span>REGION</span></td><td>11/27/2026 <span>REPORT DATE</span></td><td>Atlas</td></tr></table>';
+      '<tr><td>Carter Reservoir <span>BODY OF WATER</span></td><td>northeast <span>REGION</span></td><td>11/27/2026 <span>REPORT DATE</span></td><td>Atlas</td></tr>' +
+      '<tr><td><span>Body of Water</span> Monument Lake</td><td><span>Region</span> southeast</td><td><span>Report Date</span> 11/27/2026</td><td>Atlas</td></tr></table>';
     const c = cfg('co-stocking-report');
     const table = extractTables(html).find((t) => t[0]?.join(' ').toLowerCase().includes(c.headerMatch.toLowerCase()))!;
-    expect(stockingsFromTable(table, c)[0]).toMatchObject({ water: 'Carter Reservoir', species: 'Catchable trout', stocked_on: '2026-11-27' });
+    const rows = stockingsFromTable(table, c);
+    expect(rows[0]).toMatchObject({ water: 'Carter Reservoir', species: 'Catchable trout', stocked_on: '2026-11-27' });
+    expect(rows[1]).toMatchObject({ water: 'Monument Lake', stocked_on: '2026-11-27' });
   });
   it('reads the California planting schedule', () => {
     const html = '<table><tr><th>Week of Plant</th><th>Water Name</th><th>Counties</th><th>Species</th></tr>' +
