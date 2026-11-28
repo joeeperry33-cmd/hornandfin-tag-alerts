@@ -240,6 +240,13 @@ export const STOCKING_SEED: Omit<StockingSource, 'last_checked' | 'fail_count'>[
     check_minutes: 720, active: 1,
   },
   {
+    id: 'tn-trout-stocking', state: 'TN', name: 'TWRA trout stocking locations report',
+    url: 'https://www.tn.gov/twra/fishing/trout-information-stockings/_jcr_content/contentFullWidth/tn_complex_datatable.exceldriven.json',
+    link_url: 'https://www.tn.gov/twra/fishing/trout-information-stockings.html', format: 'json',
+    config: JSON.stringify({ items: 'data', water: 'Destination', county: 'County', species: 'Species', date: 'Stocking Date' }),
+    check_minutes: 720, active: 1,
+  },
+  {
     id: 'ca-fish-plants', state: 'CA', name: 'CDFW fish planting schedule',
     url: 'https://nrm.dfg.ca.gov/FishPlants/',
     link_url: 'https://nrm.dfg.ca.gov/FishPlants/', format: 'html',
