@@ -173,4 +173,11 @@ describe('stocking seed sources', () => {
     const table = extractTables(html).find((t) => t[0]?.join(' ').toLowerCase().includes(c.headerMatch.toLowerCase()))!;
     expect(stockingsFromTable(table, c)[0]).toEqual({ water: 'Rose River', county: 'Madison', species: 'Rainbow Trout', quantity: null, stocked_on: '2026-11-24' });
   });
+  it('reads the Tennessee trout stocking report JSON', () => {
+    const rows = stockingsFromJson(
+      { data: [{ 'Stocking Date': '09/29/2026', Destination: 'DILLARD PONDS', Type: 'PONDS', County: 'GREENE', Region: '4', Species: 'RAINBOW' }] },
+      cfg('tn-trout-stocking'),
+    );
+    expect(rows[0]).toEqual({ water: 'DILLARD PONDS', county: 'GREENE', species: 'RAINBOW', quantity: null, stocked_on: '2026-09-29' });
+  });
 });
