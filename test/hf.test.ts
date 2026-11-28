@@ -11,6 +11,7 @@ describe('stocking reports', () => {
   it('reads dates in the formats states use', () => {
     expect(parseStockDate('2026-11-20')).toBe('2026-11-20');
     expect(parseStockDate('11/20/2026')).toBe('2026-11-20');
+    expect(parseStockDate('Region11/27/2026')).toBe('2026-11-27');
     expect(parseStockDate('11/20/26')).toBe('2026-11-20');
     expect(parseStockDate('Nov. 20, 2026')).toBe('2026-11-20');
     expect(parseStockDate('Dec 3', new Date('2027-01-10'))).toBe('2026-12-03');
