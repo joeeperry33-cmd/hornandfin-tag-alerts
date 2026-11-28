@@ -76,7 +76,7 @@ export function parseStockDate(raw: string | number | null | undefined, now = ne
   const s = String(raw).trim();
   let m = s.match(/^(\d{4})-(\d{2})-(\d{2})/);
   if (m) return `${m[1]}-${m[2]}-${m[3]}`;
-  m = s.match(/(?:^|\s)(\d{1,2})\/(\d{1,2})\/(\d{4}|\d{2}\b)/);
+  m = s.match(/(?<!\d)(\d{1,2})\/(\d{1,2})\/(\d{4}|\d{2}\b)/);
   if (m) {
     const y = m[3].length === 2 ? 2000 + Number(m[3]) : Number(m[3]);
     return `${y}-${m[1].padStart(2, '0')}-${m[2].padStart(2, '0')}`;
@@ -315,6 +315,10 @@ export async function checkStocking(env: Env, onlyId?: string): Promise<{ checke
       for (let i = 0; i < stmts.length; i += 50) {
         const res = await env.DB.batch(stmts.slice(i, i + 50));
         added += res.reduce((n, x) => n + (x.meta.changes ?? 0), 0);
+      }
+      // Once a source gives real dates, drop its older undated rows (left from before its dates parsed).
+      if (rows.some((r) => r.stocked_on)) {
+        await env.DB.prepare('DELETE FROM stocking_reports WHERE source_id = ? AND stocked_on IS NULL').bind(src.id).run();
       }
       await env.DB.prepare('UPDATE stocking_sources SET last_checked = ?, last_status = 200, last_error = NULL, fail_count = 0 WHERE id = ?').bind(ts, src.id).run();
     } catch (err) {
