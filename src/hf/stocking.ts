@@ -81,6 +81,13 @@ export function parseStockDate(raw: string | number | null | undefined, now = ne
     const y = m[3].length === 2 ? 2000 + Number(m[3]) : Number(m[3]);
     return `${y}-${m[1].padStart(2, '0')}-${m[2].padStart(2, '0')}`;
   }
+  m = s.match(/(?<![\d/])(\d{1,2})\/(\d{1,2})(?![\d/])/); // "Friday 11/13" (no year)
+  if (m && Number(m[1]) >= 1 && Number(m[1]) <= 12) {
+    const mon = Number(m[1]);
+    let y = now.getUTCFullYear();
+    if (mon > now.getUTCMonth() + 2) y--;
+    return `${y}-${m[1].padStart(2, '0')}-${m[2].padStart(2, '0')}`;
+  }
   m = s.match(/([A-Za-z]{3})[a-z]*\.?\s+(\d{1,2}),?\s*(\d{4})?/);
   if (m && MONTHS[m[1].toLowerCase()]) {
     const mon = MONTHS[m[1].toLowerCase()];
@@ -251,6 +258,13 @@ export const STOCKING_SEED: Omit<StockingSource, 'last_checked' | 'fail_count'>[
     url: 'https://nrm.dfg.ca.gov/FishPlants/',
     link_url: 'https://nrm.dfg.ca.gov/FishPlants/', format: 'html',
     config: JSON.stringify({ headerMatch: 'Water Name', water: 'Water Name', county: 'Counties', species: 'Species', date: 'Week of Plant', waterStrip: '\\s*View Water.*$' }),
+    check_minutes: 720, active: 1,
+  },
+  {
+    id: 'sc-trout-stocking', state: 'SC', name: 'SCDNR weekly trout stocking summary',
+    url: 'https://www.dnr.sc.gov/fish/stocking/results.html',
+    link_url: 'https://www.dnr.sc.gov/fish/stocking/results.html', format: 'html',
+    config: JSON.stringify({ headerMatch: 'River / Lake', water: 'River', date: 'Day', fixedSpecies: 'Trout' }),
     check_minutes: 720, active: 1,
   },
 ];
