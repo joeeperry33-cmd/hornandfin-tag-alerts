@@ -7,7 +7,7 @@ import { STATES } from '../util';
  * Every answer carries its source so replies can cite it. Nothing here invents a number.
  */
 
-const DEFAULT_ODDS_REF = '185b857';
+const DEFAULT_ODDS_REF = '751fc8e';
 
 export interface DrawRow {
   points: number | null;
