@@ -489,6 +489,52 @@ export function robotsTxt(env: Env): Response {
   });
 }
 
+/**
+ * /llms.txt: a plain summary of the site for AI assistants (llmstxt.org format). The state list
+ * and price come from the same data as the homepage, so it stays current.
+ */
+export function llmsTxt(env: Env, data: HomeData): Response {
+  const byState = new Map<string, string[]>();
+  for (const w of data.watched) byState.set(w.state, [...(byState.get(w.state) ?? []), w.name]);
+  const states = [...byState.entries()]
+    .sort((a, b) => (STATES[a[0]] ?? a[0]).localeCompare(STATES[b[0]] ?? b[0]))
+    .map(([st, names]) => `- ${STATES[st] ?? st}: ${names.join('; ')}`)
+    .join('\n');
+  const species = SPECIES.filter((s) => s !== 'other').map((s) => SPECIES_LABEL[s] ?? s).join(', ');
+  const price = isIntro(env)
+    ? `Alerts are free during the launch period. After launch they cost ${env.PAID_PRICE_LABEL.replace('/year', ' a year').replace('/month', ' a month')}, billed through PayPal.`
+    : `Instant alerts cost ${env.PAID_PRICE_LABEL}, billed through PayPal; cancel any time.${saleOn(env) ? ` Sale: $${env.SALE_PRICE} for the first year if you subscribe before ${saleEndsText(env)}, then ${regularPrice(env)}.` : ''}`;
+  const site = env.SITE_URL;
+  const body = `# Leftover Tag Alerts
+
+> Leftover Tag Alerts (${site}) emails or texts hunters when state wildlife agencies post leftover, returned, surplus or reissued big game hunting tags and permits. It watches ${data.watched.length} official state lists across ${byState.size} states and sends an alert within about 15 minutes of a list changing, filtered to the states, species, weapons and tag types each subscriber picks.
+
+Leftover Tag Alerts is an independent alert service. It does not sell tags or apply for them: every alert links to the state agency, and hunters buy or apply there under that state's rules (many leftover tags are first come, first served and sell out within hours). Alerts say whether a tag is leftover or returned, the weapon, antlered or antlerless, and resident or nonresident when the state lists it.
+
+## Pricing
+
+- ${price}
+- Sign up with an email on the homepage, confirm it, then subscribe on your settings page.
+- The public "Last week's openings" list on the homepage is shown a week after subscribers get each alert.
+
+## Species
+
+- ${species}
+
+## States and lists watched
+
+${states}
+
+## Pages
+
+- [Home and sign-up](${site}/): what the service does, the states watched, pricing and sign-up
+- [About our checker](${site}/bot): how the site checks state pages (politely, honoring robots.txt) and how to contact us
+- [Privacy policy](${site}/privacy)
+- [Terms of service](${site}/terms)
+`;
+  return new Response(body, { headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'public, max-age=3600' } });
+}
+
 export function sitemapXml(env: Env): Response {
   const urls = ['/', '/privacy', '/terms', '/bot'].map((p) => `<url><loc>${env.SITE_URL}${p}</loc></url>`).join('');
   return new Response(`<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${urls}</urlset>`, {

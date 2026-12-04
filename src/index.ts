@@ -10,7 +10,7 @@ import { importNextRulebook, syncListings } from './hf/data';
 import { checkStocking, sendStockingAlerts } from './hf/stocking';
 import { loadDeadlines, sendDeadlineReminders, upcomingDeadlines } from './reminders';
 import { costsPage, loginPage, managePage, messagePage, paypalAdminPage, subscribersCsv, subscribersPage, type SubscriberRow } from './pages';
-import { botPage, faviconSvg, homePage, loadHomeData, privacyPage, PUBLIC_DELAY_DAYS, robotsTxt, sitemapXml, termsPage } from './site';
+import { botPage, faviconSvg, homePage, llmsTxt, loadHomeData, privacyPage, PUBLIC_DELAY_DAYS, robotsTxt, sitemapXml, termsPage } from './site';
 import { verifyTwilioSignature } from './twilio';
 import {
   cancelSubscription,
@@ -593,6 +593,7 @@ export default {
       if (path === '/terms') return termsPage(env);
       if (path === '/bot') return botPage(env);
       if (path === '/robots.txt') return robotsTxt(env);
+      if (path === '/llms.txt') return llmsTxt(env, await loadHomeData(env));
       if (path === '/sitemap.xml') return sitemapXml(env);
       if (path === '/favicon.svg' || path === '/favicon.ico') return faviconSvg();
     }
