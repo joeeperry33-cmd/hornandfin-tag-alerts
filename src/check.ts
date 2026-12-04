@@ -6,6 +6,7 @@ import { checkApifyPdfs, checkBrightDataPdfs, type ApifyPdfConfig, type BrightDa
 import { checkApifyTask, type ApifyConfig } from './parsers/apify';
 import { noteEmptyList, noteFailure, noteSuccess } from './health';
 import { coloradoRunDate, parseColorado } from './parsers/colorado';
+import { readPdfViewerText } from './browser';
 import { parseTable, type TableConfig } from './parsers/table';
 import { robotsAllows } from './robots';
 import { mergeFacets, type Opening, type TagFacets } from './tagtype';
@@ -281,15 +282,37 @@ export async function readSource(env: Env, src: Source): Promise<{ status: numbe
   let status = 0;
   let parsed: ParseResult;
   if (src.parser === 'snapshot') {
-    // Text copied from the state's page by a browser on the owner's computer (see migrations/0013).
-    const cfg = JSON.parse(src.parser_config ?? '{}') as { staleHours?: number };
-    const snap = await env.DB.prepare('SELECT body, captured_at FROM snapshots WHERE source_id = ?')
+    // Text copied from the state's PDF viewer, either by Cloudflare's cloud browser (when the config
+    // has "cloud") or by a browser on the owner's computer (see migrations/0013). Both save to snapshots,
+    // so the computer job keeps working as a backup.
+    const cfg = JSON.parse(src.parser_config ?? '{}') as { staleHours?: number; cloud?: { url: string; everyMinutes?: number } };
+    let snap = await env.DB.prepare('SELECT body, captured_at FROM snapshots WHERE source_id = ?')
       .bind(src.id)
       .first<{ body: string; captured_at: string }>();
-    if (!snap) throw new Error('No browser snapshot yet');
-    const ageHours = (Date.now() - new Date(snap.captured_at).getTime()) / 3600_000;
-    if (ageHours > (cfg.staleHours ?? 6)) {
-      throw new Error(`Browser snapshot is ${Math.round(ageHours)} hours old (last list run ${coloradoRunDate(snap.body) ?? 'unknown'}); is the computer on with the Claude app open?`);
+    const ageMinutes = () => (snap ? (Date.now() - new Date(snap.captured_at).getTime()) / 60_000 : Infinity);
+    let cloudError = '';
+    if (cfg.cloud?.url && ageMinutes() >= (cfg.cloud.everyMinutes ?? 55)) {
+      try {
+        const body = await readPdfViewerText(env, cfg.cloud.url);
+        await parseColorado(body); // throws if the viewer text has no hunt codes
+        const captured_at = nowIso();
+        await env.DB.prepare(
+          'INSERT INTO snapshots (source_id, body, captured_at) VALUES (?, ?, ?) ON CONFLICT(source_id) DO UPDATE SET body = excluded.body, captured_at = excluded.captured_at',
+        )
+          .bind(src.id, body, captured_at)
+          .run();
+        snap = { body, captured_at };
+      } catch (err) {
+        cloudError = `cloud browser failed: ${err instanceof Error ? err.message : String(err)}`;
+        console.log(`${src.id}: ${cloudError}`);
+      }
+    }
+    if (!snap) throw new Error(cloudError || 'No browser snapshot yet');
+    if (ageMinutes() / 60 > (cfg.staleHours ?? 6)) {
+      throw new Error(
+        `Browser snapshot is ${Math.round(ageMinutes() / 60)} hours old (last list run ${coloradoRunDate(snap.body) ?? 'unknown'})` +
+          (cloudError ? `; ${cloudError}` : '; is the computer on with the Claude app open?'),
+      );
     }
     status = 200;
     parsed = await parseColorado(snap.body);

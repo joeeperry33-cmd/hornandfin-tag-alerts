@@ -1,6 +1,8 @@
 name = "leftover-tag-alerts"
 main = "src/index.ts"
 compatibility_date = "2026-10-01"
+# Needed by @cloudflare/puppeteer (the cloud browser that reads Colorado's list).
+compatibility_flags = ["nodejs_compat"]
 
 # Serve the site on leftovertagalerts.com and www (www redirects to the main domain in code).
 # Cloudflare creates the DNS records and certificates on deploy.
@@ -25,6 +27,11 @@ region = "gcp:us-central1"
 [[services]]
 binding = "SELF"
 service = "leftover-tag-alerts"
+
+# Cloudflare's cloud browser (Browser Run, included in Workers Paid: 10 browser hours a month).
+# Reads Colorado's leftover list from CPW's PDF viewer, so it no longer depends on the owner's computer.
+[browser]
+binding = "BROWSER"
 
 [[d1_databases]]
 binding = "DB"

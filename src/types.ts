@@ -2,6 +2,8 @@ export interface Env {
   DB: D1Database;
   /** This same Worker, so scheduled checks can run in the US-placed request handler. */
   SELF?: Fetcher;
+  /** Cloudflare's cloud browser (Browser Run), for lists only shown in a PDF viewer (Colorado). */
+  BROWSER?: Fetcher;
   /** Owner's fixed monthly costs for the costs page, e.g. "Cloudflare Workers Paid:5,Apify Starter:39". */
   FIXED_MONTHLY_COSTS?: string;
   /** Estimated Bright Data charge per scraper run, in dollars. */
