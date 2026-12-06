@@ -167,7 +167,7 @@ export async function createPlan(env: Env, price: string, intervalIn: string = '
     const sp = await api<{ id: string }>(env, 'POST', '/v1/billing/plans', {
       product_id: productId,
       name: `Sale: $${sale.price} first ${interval}, then $${price}/${interval}`,
-      description: `End-of-season sale: $${sale.price} for the first ${interval}, then $${price} each ${interval}`,
+      description: `Sale: $${sale.price} for the first ${interval}, then $${price} each ${interval}`,
       status: 'ACTIVE',
       billing_cycles: [
         { frequency: { interval_unit: unit, interval_count: 1 }, tenure_type: 'TRIAL', sequence: 1, total_cycles: 1, pricing_scheme: { fixed_price: { value: sale.price, currency_code: 'USD' } } },

@@ -136,6 +136,16 @@ export function saleEndsText(env: PriceEnv): string {
   return new Date(`${env.SALE_ENDS}T12:00:00Z`).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
 }
 
+/** The last day of the sale: the day before SALE_ENDS. "2027-01-01" -> "December 31, 2026" */
+export function saleLastDayText(env: PriceEnv): string {
+  if (!env.SALE_ENDS) return '';
+  const d = new Date(`${env.SALE_ENDS}T12:00:00Z`);
+  d.setUTCDate(d.getUTCDate() - 1);
+  return d.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
+}
+
+export const SALE_NAME = 'Year-end sale';
+
 /** What a new subscriber pays, in one phrase. */
 export function priceSentence(env: PriceEnv): string {
   return saleOn(env) ? `$${env.SALE_PRICE} for your first year, then ${regularPrice(env)}` : regularPrice(env);

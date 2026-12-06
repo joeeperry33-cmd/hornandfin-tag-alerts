@@ -1,6 +1,6 @@
 import { shell, tiktokTag } from './site';
 import type { Env, Subscriber } from './types';
-import { chargeToday, escapeHtml, isIntro, priceSentence, saleEndsText, saleOn, SPECIES, SPECIES_LABEL, STATES, textsEnabled } from './util';
+import { chargeToday, escapeHtml, isIntro, priceSentence, SALE_NAME, saleEndsText, saleOn, SPECIES, SPECIES_LABEL, STATES, textsEnabled } from './util';
 
 const APP_CSS = `
 .sale-tag{display:inline-block;background:var(--blaze);color:#fff;font:800 12px/1 var(--display);letter-spacing:.08em;text-transform:uppercase;padding:6px 9px;margin:0 0 6px}
@@ -83,7 +83,7 @@ ${
     : flags.paypal
     ? `<div class="panel"><h2>Subscribe to start alerts</h2>
 <p class="muted">Your settings are saved. Alerts start as soon as you subscribe. Leftover and returned tags often sell out within hours.</p>
-${saleOn(env) ? `<p class="sale-tag">End-of-season sale</p>` : ''}<p><strong>Instant email${textsEnabled(env) ? ' and text' : ''} alerts for ${escapeHtml(priceSentence(env))}.</strong> Billed ${env.PAID_INTERVAL === 'month' ? 'monthly' : 'once a year'} through PayPal and renews automatically until you cancel. Cancel any time.${saleOn(env) ? ` The price goes to ${escapeHtml(env.PAID_PRICE_LABEL.replace('/year', ' a year'))} for new sign-ups on ${escapeHtml(saleEndsText(env))}.` : ''}</p>
+${saleOn(env) ? `<p class="sale-tag">${SALE_NAME}</p>` : ''}<p><strong>Instant email${textsEnabled(env) ? ' and text' : ''} alerts for ${escapeHtml(priceSentence(env))}.</strong> Billed ${env.PAID_INTERVAL === 'month' ? 'monthly' : 'once a year'} through PayPal and renews automatically until you cancel. Cancel any time.${saleOn(env) ? ` The price goes to ${escapeHtml(env.PAID_PRICE_LABEL.replace('/year', ' a year'))} for new sign-ups on ${escapeHtml(saleEndsText(env))}.` : ''}</p>
 <div id="paypal-button" style="max-width:340px;margin-top:10px"></div></div>`
     : `<div class="panel"><h2>Subscriptions open soon</h2>
 <p class="muted">Your settings are saved. We'll email you as soon as you can subscribe.</p></div>`;
