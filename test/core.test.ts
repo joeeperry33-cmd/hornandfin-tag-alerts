@@ -630,3 +630,15 @@ describe('ScrapingDog page readers', () => {
     expect(() => njFeed('<html>login</html>')).toThrow(/not JSON/);
   });
 });
+
+describe('pricing labels', () => {
+  it('names the sale savings', async () => {
+    const { saleSavings, freeTier } = await import('../src/util');
+    expect(saleSavings({ PAID_PRICE_LABEL: '$39.99/year', SALE_PRICE: '19.99', SALE_ENDS: '2027-01-01' })).toBe('half off');
+    expect(saleSavings({ PAID_PRICE_LABEL: '$29.99/year', SALE_PRICE: '19.99', SALE_ENDS: '2027-01-01' })).toBe('save $10');
+    expect(saleSavings({ PAID_PRICE_LABEL: '$29.99/year' })).toBe('');
+    expect(freeTier({ FREE_TIER: 'true' })).toBe(true);
+    expect(freeTier({ FREE_TIER: 'true', INTRO_FREE: 'true' })).toBe(false);
+    expect(freeTier({ FREE_TIER: 'false' })).toBe(false);
+  });
+});
