@@ -1,6 +1,6 @@
 import { OPENING_LABEL, type Opening } from './tagtype';
 import type { Env } from './types';
-import { escapeHtml, isIntro, priceSentence, regularPrice, SALE_NAME, saleEndsText, saleLastDayText, saleOn, SPECIES, SPECIES_LABEL, STATES, textsEnabled } from './util';
+import { escapeHtml, freeTier, isIntro, priceSentence, regularPrice, SALE_NAME, saleEndsText, saleLastDayText, saleOn, saleSavings, SPECIES, SPECIES_LABEL, STATES, textsEnabled } from './util';
 
 /*
  * Leftover Tag Alerts site design
@@ -232,6 +232,8 @@ animation:stampIn .5s cubic-bezier(.2,1.6,.4,1) .6s both}
 .plan-price .was{font:700 28px/1 var(--display);color:var(--moss);margin-right:6px}
 .sale-note{margin:10px 0 0;color:var(--moss)}
 .plan-card ul{margin:14px 0 0;padding-left:20px}.plan-card li{margin:6px 0}
+.plan-row{display:flex;gap:18px;flex-wrap:wrap;align-items:stretch}.plan-row .plan-card{flex:1 1 300px;margin:8px 0 14px}
+.plan-card.free{border-top-color:var(--moss)}.plan-name{margin:0 0 10px;font:800 15px/1 var(--display);letter-spacing:.08em;text-transform:uppercase;color:var(--moss)}
 h3.after{margin:22px 0 6px}
 .launch .note{font-size:15px;color:var(--moss);max-width:62em}
 .partner{background:var(--spruce);color:#e6eee9;padding:44px 0}
@@ -277,12 +279,12 @@ function planCard(env: Env): string {
   const pm = perMonth(sale ? `$${env.SALE_PRICE}/year` : env.PAID_PRICE_LABEL);
   const texts = textsEnabled(env);
   const head = sale
-    ? `<p class="sale-tag">${SALE_NAME}: half off</p>
+    ? `<p class="sale-tag">${SALE_NAME}${saleSavings(env) ? `: ${saleSavings(env)}` : ''}</p>
 <div class="plan-price"><s class="was">${escapeHtml(env.PAID_PRICE_LABEL.split('/')[0])}</s> <b>$${escapeHtml(env.SALE_PRICE ?? '')}</b><span>first year</span>${pm ? `<small>${escapeHtml(pm)}</small>` : ''}</div>
 <p class="sale-note">Sale ends <strong>${escapeHtml(saleLastDayText(env))}</strong>. On ${escapeHtml(saleEndsText(env))} the price goes to <strong>${escapeHtml(regularPrice(env))}</strong>. Your plan renews at ${escapeHtml(regularPrice(env))} after your first year.</p>`
     : `<div class="plan-price"><b>${escapeHtml(env.PAID_PRICE_LABEL.split('/')[0])}</b><span>/${escapeHtml(env.PAID_PRICE_LABEL.split('/')[1] ?? 'year')}</span>${pm ? `<small>${escapeHtml(pm)}</small>` : ''}</div>`;
   return `<div class="plan-card">
-${head}
+${freeTier(env) ? '<h3 class="plan-name">Instant alerts</h3>' : ''}${head}
 <ul>
 <li>Instant email alerts within about 15 minutes of a state list changing</li>
 <li>Every state and species we watch, filtered to what you hunt</li>
@@ -292,10 +294,24 @@ ${texts ? '<li>Text alerts too, if you add a cell number</li>' : ''}
 </ul></div>`;
 }
 
+/** The free plan: a Monday email of what opened up the week before. */
+function freeCard(): string {
+  return `<div class="plan-card free">
+<h3 class="plan-name">Free</h3>
+<div class="plan-price"><b>$0</b><span>no card needed</span></div>
+<ul>
+<li>One email each Monday with the tags that opened up the week before</li>
+<li>Your states and species, with the tag type on every opening</li>
+<li>Draw deadline reminders: 7 days and 1 day before applications close, and the day results post</li>
+<li>Upgrade to instant alerts any time</li>
+</ul></div>`;
+}
+
 function paidPlans(env: Env): string {
+  const free = freeTier(env);
   return `<section id="plans" class="plans"><div class="wrap"><h2>Pricing</h2>
-${planCard(env)}
-<p class="note">Sign up with the form above, confirm your email, then subscribe with PayPal on your settings page.${textsEnabled(env) ? ' Subscribers who add a cell number and agree to texts get recurring automated alerts; message frequency varies, message and data rates may apply, and replying STOP ends them.' : ''}</p>
+${free ? `<div class="plan-row">${freeCard()}${planCard(env)}</div>` : planCard(env)}
+<p class="note">${free ? 'Sign up with the form above and confirm your email to start the free weekly email. For instant alerts, subscribe with PayPal on your settings page.' : 'Sign up with the form above, confirm your email, then subscribe with PayPal on your settings page.'}${textsEnabled(env) ? ' Subscribers who add a cell number and agree to texts get recurring automated alerts; message frequency varies, message and data rates may apply, and replying STOP ends them.' : ''}</p>
 </div></section>`;
 }
 
@@ -345,7 +361,7 @@ export function homePage(env: Env, data: HomeData): Response {
 <div class="row"><label for="email" class="sr">Email address</label><input id="email" type="email" name="email" placeholder="you@example.com" autocomplete="email" required>
 <button class="btn" type="submit">Send me alerts</button></div>
 <input class="hp" type="text" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">
-<p class="fine">${isIntro(env) ? 'Free during launch: instant email alerts for every state and species you pick.' : `${saleOn(env) ? `${SALE_NAME}: instant alerts for ${escapeHtml(priceSentence(env))}. Sale ends ${escapeHtml(saleLastDayText(env))}.` : `Instant alerts for ${escapeHtml(regularPrice(env))}.`} Confirm your email, then subscribe with PayPal.`}</p>
+<p class="fine">${isIntro(env) ? 'Free during launch: instant email alerts for every state and species you pick.' : `${saleOn(env) ? `${SALE_NAME}: instant alerts for ${escapeHtml(priceSentence(env))}. Sale ends ${escapeHtml(saleLastDayText(env))}.` : `Instant alerts for ${escapeHtml(regularPrice(env))}.`} ${freeTier(env) ? "Or start with a free weekly email of the past week's openings." : 'Confirm your email, then subscribe with PayPal.'}`}</p>
 <details><summary>Choose states and species (all selected)</summary>
 <fieldset><legend>Species</legend><div class="pick">${speciesBoxes}</div></fieldset>
 <fieldset><legend>States</legend><div class="picktools"><button type="button" data-all="1">Select all</button><button type="button" data-all="0">Clear</button></div><div class="pick">${stateBoxes}</div></fieldset>
@@ -385,7 +401,7 @@ ${recent}
 ${
   isIntro(env)
     ? `<details><summary>Is it really free?</summary><p>Yes. During launch every alert is free, with no card required. After launch, alerts are ${escapeHtml(env.PAID_PRICE_LABEL.replace('/year', ' a year').replace('/month', ' a month'))}. We'll email you before launch ends, and you're never charged unless you subscribe.</p></details>`
-    : `<details><summary>How much does it cost?</summary><p>${saleOn(env) ? `During our year-end sale, alerts are ${escapeHtml(priceSentence(env))}. Sign up by ${escapeHtml(saleLastDayText(env))} to get the sale price; after that, new sign-ups pay ${escapeHtml(regularPrice(env))}.` : `Alerts are ${escapeHtml(regularPrice(env))}.`} Billed through PayPal and renews automatically each year. Cancel any time from your settings and you keep instant alerts through the period you paid for.</p></details>`
+    : `${freeTier(env) ? `<details><summary>Is there a free option?</summary><p>Yes. Confirm your email and you get one email each Monday listing the tags that opened up the week before, for your states and species, plus draw deadline reminders. No card needed. Leftover tags often sell out within hours, so instant alerts are for hunters who want to hear the moment a list changes.</p></details>` : ''}<details><summary>How much does it cost?</summary><p>${saleOn(env) ? `During our year-end sale, alerts are ${escapeHtml(priceSentence(env))}. Sign up by ${escapeHtml(saleLastDayText(env))} to get the sale price; after that, new sign-ups pay ${escapeHtml(regularPrice(env))}.` : `Alerts are ${escapeHtml(regularPrice(env))}.`} Billed through PayPal and renews automatically each year. Cancel any time from your settings and you keep instant alerts through the period you paid for.</p></details>`
 }
 </div></section>
 
@@ -460,7 +476,7 @@ export function termsPage(env: Env): Response {
 <h2>No guarantee of availability</h2>
 <p>States change their pages, post late, or sell out before an alert reaches you. Alerts may be delayed, incomplete or wrong. Always confirm availability, eligibility, point rules and season dates on the state's site before you buy a tag or make travel plans. We are not responsible for tags you could not get or costs you incur.</p>
 <h2>Price</h2>
-${isIntro(env) ? `<p>All alerts are free during our launch period. After launch, alerts cost ${escapeHtml(env.PAID_PRICE_LABEL.replace('/year', ' a year').replace('/month', ' a month'))}, billed through PayPal. We'll email current subscribers before launch ends, and you won't be charged unless you subscribe.</p>` : `<p>Instant alerts cost ${escapeHtml(env.PAID_PRICE_LABEL)}, billed through PayPal at the start of each ${env.PAID_INTERVAL === 'month' ? 'month' : 'year'} until you cancel.${saleOn(env) ? ` During our year-end sale, people who subscribe before ${escapeHtml(saleEndsText(env))} pay $${escapeHtml(env.SALE_PRICE ?? '')} for their first year; the subscription then renews automatically at ${escapeHtml(env.PAID_PRICE_LABEL)}. We'll email you before that first renewal.` : ''} Cancel any time from your settings page or your PayPal account; you keep instant alerts until the end of the period you paid for. Unsubscribing from all emails also cancels your PayPal subscription. We don't give refunds for the unused part of a period. If we change the price, it applies to new sign-ups; we'll email you before any change to your own plan.</p>`}
+${isIntro(env) ? `<p>All alerts are free during our launch period. After launch, alerts cost ${escapeHtml(env.PAID_PRICE_LABEL.replace('/year', ' a year').replace('/month', ' a month'))}, billed through PayPal. We'll email current subscribers before launch ends, and you won't be charged unless you subscribe.</p>` : `<p>Instant alerts cost ${escapeHtml(env.PAID_PRICE_LABEL)}, billed through PayPal at the start of each ${env.PAID_INTERVAL === 'month' ? 'month' : 'year'} until you cancel.${saleOn(env) ? ` During our year-end sale, people who subscribe before ${escapeHtml(saleEndsText(env))} pay $${escapeHtml(env.SALE_PRICE ?? '')} for their first year; the subscription then renews automatically at ${escapeHtml(env.PAID_PRICE_LABEL)}. We'll email you before that first renewal.` : ''}${freeTier(env) ? ' The free weekly email costs nothing and needs no card.' : ''} Cancel any time from your settings page or your PayPal account; you keep instant alerts until the end of the period you paid for. Unsubscribing from all emails also cancels your PayPal subscription. We don't give refunds for the unused part of a period. If we change the price, it applies to new sign-ups; we'll email you before any change to your own plan.</p>`}
 <h2>Text messages</h2>
 <p>If you add a mobile number and agree to texts, you'll receive recurring automated tag alerts. Message frequency varies. Message and data rates may apply. Reply STOP to cancel or HELP for help. Carriers are not liable for delayed or undelivered messages.</p>
 <h2>Fair use</h2>
@@ -515,7 +531,7 @@ Leftover Tag Alerts is an independent alert service. It does not sell tags or ap
 ## Pricing
 
 - ${price}
-- Sign up with an email on the homepage, confirm it, then subscribe on your settings page.
+${freeTier(env) ? '- Free plan: confirm your email to get one email each Monday with the openings found the week before, plus draw deadline reminders.\n' : ''}- Sign up with an email on the homepage, confirm it, then subscribe on your settings page for instant alerts.
 - The public "Last week's openings" list on the homepage is shown a week after subscribers get each alert.
 
 ## Species

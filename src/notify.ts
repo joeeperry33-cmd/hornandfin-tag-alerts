@@ -3,7 +3,9 @@ import { facetLabels, tagWanted, type Opening, type TagFacets } from './tagtype'
 import { escapeHtml, isIntro, matchesList, nowIso, priceSentence, STATES } from './util';
 
 const INSTANT_WINDOW_HOURS = 6; // never send an "instant" alert about something older than this
-const DIGEST_WINDOW_HOURS = 26;
+/** Free plan: one email a week, Monday morning (the 14:30 UTC daily run, 6:30 AM Pacific), covering the past week. */
+export const DIGEST_WEEKDAY = 1; // Monday, UTC
+const DIGEST_WINDOW_HOURS = 7 * 24 + 2;
 const MAX_EMAILS_PER_RUN = 300;
 const MAX_SMS_PER_RUN = 40;
 
@@ -255,10 +257,11 @@ export function smsBody(e: AlertEvent, p: Personal): string {
   return (head.length > room ? head.slice(0, room - 1) + '…' : head) + tail;
 }
 
-/** Free tier: one morning email covering everything found in the last day. */
-export async function sendDigests(env: Env): Promise<number> {
+/** Free tier: one Monday-morning email covering everything found in the past week. */
+export async function sendDigests(env: Env, now = new Date()): Promise<number> {
   if (isIntro(env)) return 0; // during launch everyone already gets instant alerts
-  if (env.FREE_TIER !== 'true') return 0; // one paid plan, no free daily email
+  if (env.FREE_TIER !== 'true') return 0; // one paid plan, no free weekly email
+  if (now.getUTCDay() !== DIGEST_WEEKDAY) return 0;
   const events = await recentEvents(env, DIGEST_WINDOW_HOURS);
   if (!events.length) return 0;
   const { results: subs } = await env.DB.prepare(
@@ -281,8 +284,8 @@ Leftover and returned tags often sell out within hours. <a href="${manageUrl(env
       subId: s.id,
       msg: {
         to: s.email,
-        subject: mine.length === 1 ? mine[0].p.title : `${mine.length} tag openings since yesterday`,
-        html: layout(env, s, `<div style="font-size:14px;color:#5b6b5e;margin-bottom:16px">Here's what opened up in the last day.</div>${mine.map((x) => eventBlock(x.e, x.p)).join('')}${upsell}`),
+        subject: mine.length === 1 ? `This week: ${mine[0].p.title}` : `${mine.length} tag openings this past week`,
+        html: layout(env, s, `<div style="font-size:14px;color:#5b6b5e;margin-bottom:16px">Here's what opened up in the past week.</div>${mine.map((x) => eventBlock(x.e, x.p)).join('')}${upsell}`),
         text: mine.map((x) => eventText(x.e, x.p)).join('\n') + `\nInstant alerts: ${manageUrl(env, s)}\nUnsubscribe: ${unsubscribeUrl(env, s)}`,
         headers: listHeaders(env, s),
       },

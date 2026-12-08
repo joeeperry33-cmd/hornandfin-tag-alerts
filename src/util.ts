@@ -22,6 +22,11 @@ export function isIntro(env: { INTRO_FREE?: string }): boolean {
   return env.INTRO_FREE === 'true';
 }
 
+/** Free plan: confirmed sign-ups who haven't paid get one morning email of the day's openings. */
+export function freeTier(env: { FREE_TIER?: string; INTRO_FREE?: string }): boolean {
+  return env.FREE_TIER === 'true' && !isIntro(env);
+}
+
 /** Text alerts only once a Twilio number is configured. */
 export function textsEnabled(env: { TWILIO_FROM_NUMBER?: string }): boolean {
   return !!env.TWILIO_FROM_NUMBER;
@@ -145,6 +150,16 @@ export function saleLastDayText(env: PriceEnv): string {
 }
 
 export const SALE_NAME = 'Year-end sale';
+
+/** "half off" when the sale price is about half the regular price, otherwise "save $10". */
+export function saleSavings(env: PriceEnv): string {
+  const reg = Number(/\$(\d+(?:\.\d{2})?)/.exec(env.PAID_PRICE_LABEL)?.[1] ?? '0');
+  const sale = Number(env.SALE_PRICE ?? '0');
+  if (!reg || !sale || sale >= reg) return '';
+  if (Math.abs(sale / reg - 0.5) < 0.02) return 'half off';
+  const off = Math.round((reg - sale) * 100) / 100;
+  return `save $${Number.isInteger(off) ? off.toFixed(0) : off.toFixed(2)}`;
+}
 
 /** What a new subscriber pays, in one phrase. */
 export function priceSentence(env: PriceEnv): string {
