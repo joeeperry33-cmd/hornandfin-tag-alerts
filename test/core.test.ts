@@ -2,6 +2,7 @@ import { currentSale, nextChargeAmount } from '../src/paypal';
 import { tidyCaps } from '../src/util';
 import { fixHint } from '../src/health';
 import { listingsFromApify, soldOutZones } from '../src/parsers/apify';
+import { maTable, meNotice, njFeed } from '../src/parsers/scrapingdog';
 import { arizonaListings } from '../src/parsers/arizona';
 import { parseDatasetBody, pdfLinksFromDataset } from '../src/parsers/brightdata';
 import { chargeToday, priceSentence, saleEndsText } from '../src/util';
@@ -602,5 +603,30 @@ describe('weekly off-season checks', () => {
     expect(intervalNow(src, new Date('2026-11-14T12:00:00Z'))).toBe(180);
     expect(intervalNow(src, new Date('2027-04-10T12:00:00Z'))).toBe(180);
     expect(intervalNow(src, new Date('2027-07-01T12:00:00Z'))).toBe(10080);
+  });
+});
+
+describe('ScrapingDog page readers', () => {
+  it('reads the Massachusetts table and sold-out notice', () => {
+    const html = `<html><body><h1>Buy a surplus antlerless deer permit</h1><p>ZONES 1, 4S AND 8 ARE SOLD OUT.</p>
+      <table><thead><tr><th>Zone</th><th>Start</th><th>Available</th><th>Limit</th></tr></thead>
+      <tbody><tr><td>Zone 10</td><td>Aug 1</td><td>1,204</td><td>4</td></tr><tr><td>4S</td><td>Aug 1</td><td>3</td><td>2</td></tr></tbody></table></body></html>`;
+    const item = maTable(html);
+    expect(item.soldOutNotice).toBe('ZONES 1, 4S AND 8 ARE SOLD OUT.');
+    const cfg = { task: 't', items: 'zones', key: 'zone', quantity: 'availablePermits', label: 'Surplus antlerless deer permit, zone {zone}', soldOutField: 'soldOutNotice' };
+    expect(listingsFromApify([item], cfg).map((l) => [l.key, l.quantity])).toEqual([['Zone 10', 1204]]);
+    expect(() => maTable('<html><body>Access denied</body></html>')).toThrow(/no table/);
+  });
+  it('reads the Maine districts notice', () => {
+    const html = `<h1>Antlerless Deer Permits</h1><p>Extra antlerless deer permits are still available for purchase for WMDs 21-25 and 29. Buy online.</p>`;
+    expect(meNotice(html).permits).toEqual(['21', '22', '23', '24', '25', '29'].map((wmd) => ({ wmd })));
+    expect(() => meNotice('<html>Just a moment...</html>')).toThrow(/did not load/);
+  });
+  it('reads the New Jersey feed, plain or wrapped', () => {
+    const feed = { Data: [{ HuntCode: 'D1', Season: 'Permit Muzzleloader', Period: 'N/A', SpeciesName: 'Deer', HuntZoneName: 'Zone 5', LeftoverAvailable: 12 }] };
+    const rows = njFeed(JSON.stringify(feed)).rows as Record<string, unknown>[];
+    expect(rows[0]).toMatchObject({ key: 'D1|Permit Muzzleloader|N/A', period: '', available: 12 });
+    expect((njFeed(`<html><body><pre>${JSON.stringify(feed).replace(/"/g, '&quot;')}</pre></body></html>`).rows as unknown[]).length).toBe(1);
+    expect(() => njFeed('<html>login</html>')).toThrow(/not JSON/);
   });
 });

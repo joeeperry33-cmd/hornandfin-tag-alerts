@@ -40,6 +40,8 @@ export interface Env {
   BRIGHTDATA_API_KEY?: string;
   /** Apify API token (secret) for sources read through the owner's Apify tasks. */
   APIFY_TOKEN?: string;
+  /** ScrapingDog API key (secret): tried first for Apify sources whose config has "scrapingdog". */
+  SCRAPINGDOG_API_KEY?: string;
   RESEND_API_KEY?: string;
   TWILIO_ACCOUNT_SID?: string;
   TWILIO_AUTH_TOKEN?: string;

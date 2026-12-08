@@ -319,6 +319,7 @@ export async function readSource(env: Env, src: Source): Promise<{ status: numbe
   } else if (src.parser === 'apify') {
     // State page blocks automated checks: run the owner's Apify task and read its rows.
     const report = await checkApifyTask(env, JSON.parse(src.parser_config ?? '{}') as ApifyConfig);
+    console.log(`${src.id}: read via ${report.via}`);
     status = report.status;
     parsed = report.result;
   } else if (src.parser === 'brightdata_pdf') {

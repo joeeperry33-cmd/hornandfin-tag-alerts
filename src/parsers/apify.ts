@@ -1,6 +1,7 @@
 import type { Env, ParseResult } from '../types';
 import { listingsFromJson, type JsonConfig } from './json';
 import { sha256 } from '../util';
+import { scrapeItem, type ScrapingDogConfig } from './scrapingdog';
 
 /**
  * Sources whose state page blocks automated checks, read through the owner's Apify task.
@@ -12,6 +13,8 @@ export interface ApifyConfig extends Omit<JsonConfig, 'dataUrl' | 'discover'> {
   task: string;
   /** Field holding a sentence like "ZONES 1, 4S, 5, and 8 ARE SOLD OUT." */
   soldOutField?: string;
+  /** Try ScrapingDog first (cheaper); the Apify task is the backup when it fails. */
+  scrapingdog?: ScrapingDogConfig;
 }
 
 /** "1,234" → 1234; "Sold out" → 0; blank → null. */
@@ -60,7 +63,7 @@ export function listingsFromApify(items: unknown, cfg: ApifyConfig) {
   return listingsFromJson({ rows: clean }, { ...cfg, dataUrl: '', items: 'rows' });
 }
 
-export async function checkApifyTask(env: Env, cfg: ApifyConfig): Promise<{ status: number; result: ParseResult }> {
+async function runApifyTask(env: Env, cfg: ApifyConfig): Promise<{ status: number; items: unknown }> {
   if (!env.APIFY_TOKEN) throw new Error('APIFY_TOKEN is not set in Cloudflare');
   const res = await fetch(`https://api.apify.com/v2/actor-tasks/${encodeURIComponent(cfg.task)}/run-sync-get-dataset-items?timeout=240&clean=true&format=json`, {
     method: 'POST',
@@ -69,10 +72,36 @@ export async function checkApifyTask(env: Env, cfg: ApifyConfig): Promise<{ stat
     signal: AbortSignal.timeout(270_000),
   });
   if (!res.ok) throw new Error(`Apify task: HTTP ${res.status}`);
-  const listings = listingsFromApify(await res.json(), cfg);
+  return { status: res.status, items: await res.json() };
+}
+
+export async function checkApifyTask(env: Env, cfg: ApifyConfig): Promise<{ status: number; result: ParseResult; via: 'ScrapingDog' | 'Apify' }> {
+  let listings: ReturnType<typeof listingsFromApify> | undefined;
+  let status = 200;
+  let via: 'ScrapingDog' | 'Apify' = 'ScrapingDog';
+  let dogError = '';
+  if (cfg.scrapingdog && env.SCRAPINGDOG_API_KEY) {
+    try {
+      listings = listingsFromApify([await scrapeItem(env, cfg.scrapingdog)], cfg);
+    } catch (err) {
+      dogError = err instanceof Error ? err.message : String(err);
+      console.log(`ScrapingDog failed for ${cfg.scrapingdog.url}, using Apify: ${dogError}`);
+    }
+  }
+  if (!listings) {
+    via = 'Apify';
+    try {
+      const run = await runApifyTask(env, cfg);
+      status = run.status;
+      listings = listingsFromApify(run.items, cfg);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      throw new Error(dogError ? `${dogError}; backup ${msg}` : msg);
+    }
+  }
   const canonical = listings
     .map((l) => `${l.key}=${l.quantity ?? ''}`)
     .sort()
     .join('\n');
-  return { status: res.status, result: { hash: await sha256(canonical), listings } };
+  return { status, via, result: { hash: await sha256(canonical), listings } };
 }
