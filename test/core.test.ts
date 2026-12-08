@@ -642,3 +642,13 @@ describe('pricing labels', () => {
     expect(freeTier({ FREE_TIER: 'false' })).toBe(false);
   });
 });
+
+describe('free weekly email', () => {
+  it('only goes out on Mondays', async () => {
+    const { sendDigests } = await import('../src/notify');
+    const env: any = { FREE_TIER: 'true', INTRO_FREE: 'false', DB: { prepare() { throw new Error('should not query'); } } };
+    expect(await sendDigests(env, new Date('2026-12-08T14:30:00Z'))).toBe(0); // Tuesday
+    expect(await sendDigests(env, new Date('2026-12-13T14:30:00Z'))).toBe(0); // Sunday
+    await expect(sendDigests(env, new Date('2026-12-14T14:30:00Z'))).rejects.toThrow('should not query'); // Monday runs
+  });
+});

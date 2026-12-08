@@ -50,7 +50,7 @@ export function managePage(
     ? '<div class="notice" role="status">Instant alerts are on. Add your cell number below to get texts.</div>'
     : flags.welcome
       ? (isIntro(env) || paid ? '<div class="notice" role="status">Your email is confirmed. Pick the states and species you care about.</div>' : freeTier(env)
-        ? '<div class="notice" role="status">Your email is confirmed and your free morning email is on. Pick your states and species, or subscribe below for instant alerts.</div>'
+        ? '<div class="notice" role="status">Your email is confirmed and your free weekly email is on. Pick your states and species, or subscribe below for instant alerts.</div>'
         : '<div class="notice" role="status">Your email is confirmed. Pick your states and species, then subscribe below to start alerts.</div>')
       : flags.saved
         ? '<div class="notice" role="status">Saved.</div>'
@@ -83,9 +83,9 @@ ${
       : ''
 }</div>`
     : flags.paypal
-    ? `${freeTier(env) ? `<div class="panel"><h2>Free morning email<span class="pill">On</span></h2>
-<p class="muted">Each morning we email you the tags that opened up the day before in the states you pick.</p></div>` : ''}<div class="panel"><h2>${freeTier(env) ? 'Get instant alerts' : 'Subscribe to start alerts'}</h2>
-<p class="muted">${freeTier(env) ? 'Leftover and returned tags often sell out within hours, before the morning email goes out. Instant alerts reach you within about 15 minutes of a list changing.' : 'Your settings are saved. Alerts start as soon as you subscribe. Leftover and returned tags often sell out within hours.'}</p>
+    ? `${freeTier(env) ? `<div class="panel"><h2>Free weekly email<span class="pill">On</span></h2>
+<p class="muted">Each Monday we email you the tags that opened up the week before in the states you pick.</p></div>` : ''}<div class="panel"><h2>${freeTier(env) ? 'Get instant alerts' : 'Subscribe to start alerts'}</h2>
+<p class="muted">${freeTier(env) ? 'Leftover and returned tags often sell out within hours, long before the weekly email goes out. Instant alerts reach you within about 15 minutes of a list changing.' : 'Your settings are saved. Alerts start as soon as you subscribe. Leftover and returned tags often sell out within hours.'}</p>
 ${saleOn(env) ? `<p class="sale-tag">${SALE_NAME}</p>` : ''}<p><strong>Instant email${textsEnabled(env) ? ' and text' : ''} alerts for ${escapeHtml(priceSentence(env))}.</strong> Billed ${env.PAID_INTERVAL === 'month' ? 'monthly' : 'once a year'} through PayPal and renews automatically until you cancel. Cancel any time.${saleOn(env) ? ` The price goes to ${escapeHtml(env.PAID_PRICE_LABEL.replace('/year', ' a year'))} for new sign-ups on ${escapeHtml(saleEndsText(env))}.` : ''}</p>
 <div id="paypal-button" style="max-width:340px;margin-top:10px"></div></div>`
     : `<div class="panel"><h2>Subscriptions open soon</h2>
