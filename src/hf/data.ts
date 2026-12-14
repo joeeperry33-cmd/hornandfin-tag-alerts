@@ -100,14 +100,12 @@ export function chunkPage(text: string, size = 1400): string[] {
 }
 
 /** Admin: read a state rulebook PDF and store its passages (replacing that book and year). */
-export async function importRulebook(env: Env, input: { state: string; year: string; book: string; url: string; pageOffset?: number }): Promise<{ pages: number; passages: number }> {
+export async function importRulebook(env: Env, input: { state: string; year: string; book: string; url: string; pageOffset?: number }): Promise<{ pages: number; passages: number; via?: string }> {
   const state = stateCode(input.state);
   if (!state) throw new Error('unknown state');
   if (!/^https:\/\//.test(input.url)) throw new Error('url must be https');
   if (!(await robotsAllows(input.url, env.USER_AGENT))) throw new Error('disallowed by robots.txt');
-  const res = await fetch(input.url, { headers: { 'user-agent': env.USER_AGENT, accept: 'application/pdf' }, signal: AbortSignal.timeout(60000) });
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
-  const bytes = new Uint8Array(await res.arrayBuffer());
+  const { bytes, via } = await downloadRulebook(env, input.url);
   const items = await pdfItems(bytes);
   const byPage = new Map<number, PdfItem[]>();
   for (const it of items) byPage.set(it.page, [...(byPage.get(it.page) ?? []), it]);
@@ -124,7 +122,50 @@ export async function importRulebook(env: Env, input: { state: string; year: str
     }
   }
   for (let i = 0; i < stmts.length; i += 50) await env.DB.batch(stmts.slice(i, i + 50));
-  return { pages: byPage.size, passages: stmts.length };
+  return via === 'direct' ? { pages: byPage.size, passages: stmts.length } : { pages: byPage.size, passages: stmts.length, via };
+}
+
+/** Status codes that mean the state site refused our server (not a missing file). */
+const BLOCKED_STATUS = new Set([401, 403, 429, 503]);
+
+/** Default name of the Bright Data Web Unlocker zone; override with the BRIGHTDATA_UNLOCKER_ZONE var. */
+export const DEFAULT_UNLOCKER_ZONE = 'web_unlocker1';
+
+function isPdf(b: Uint8Array): boolean {
+  return b.length >= 5 && String.fromCharCode(...b.slice(0, 5)) === '%PDF-';
+}
+
+/**
+ * Download a rulebook PDF. Tries the state site directly first; if the site refuses our server
+ * (firewalls that block cloud IPs), retries once through the owner's Bright Data Web Unlocker.
+ * robots.txt is checked before this is called, so a disallowed book never reaches the fallback.
+ */
+export async function downloadRulebook(env: Env, url: string, f: typeof fetch = fetch): Promise<{ bytes: Uint8Array; via: 'direct' | 'brightdata' }> {
+  let directError: string;
+  try {
+    const res = await f(url, { headers: { 'user-agent': env.USER_AGENT, accept: 'application/pdf' }, signal: AbortSignal.timeout(60000) });
+    if (res.ok) return { bytes: new Uint8Array(await res.arrayBuffer()), via: 'direct' };
+    directError = `HTTP ${res.status}`;
+    if (!BLOCKED_STATUS.has(res.status)) throw new Error(directError);
+  } catch (err) {
+    directError = String(err instanceof Error ? err.message : err);
+    if (/^HTTP \d+$/.test(directError) && !BLOCKED_STATUS.has(Number(directError.slice(5)))) throw err;
+  }
+  if (!env.BRIGHTDATA_API_KEY) throw new Error(directError);
+  const zone = env.BRIGHTDATA_UNLOCKER_ZONE || DEFAULT_UNLOCKER_ZONE;
+  const res = await f('https://api.brightdata.com/request', {
+    method: 'POST',
+    headers: { authorization: `Bearer ${env.BRIGHTDATA_API_KEY}`, 'content-type': 'application/json' },
+    body: JSON.stringify({ zone, url, format: 'raw' }),
+    signal: AbortSignal.timeout(120000),
+  });
+  if (!res.ok) {
+    const why = (await res.text().catch(() => '')).slice(0, 120);
+    throw new Error(`${directError}; Bright Data (zone ${zone}) HTTP ${res.status}${why ? `: ${why}` : ''}`);
+  }
+  const bytes = new Uint8Array(await res.arrayBuffer());
+  if (!isPdf(bytes)) throw new Error(`${directError}; Bright Data returned a page, not a PDF`);
+  return { bytes, via: 'brightdata' };
 }
 
 /** Points Tracker: what a hunter holds, and last-draw odds for their best hunts at those points. */
