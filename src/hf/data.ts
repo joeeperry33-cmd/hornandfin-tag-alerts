@@ -129,7 +129,7 @@ export async function importRulebook(env: Env, input: { state: string; year: str
 const BLOCKED_STATUS = new Set([401, 403, 429, 503]);
 
 /** Default name of the Bright Data Web Unlocker zone; override with the BRIGHTDATA_UNLOCKER_ZONE var. */
-export const DEFAULT_UNLOCKER_ZONE = 'web_unlocker1';
+export const DEFAULT_UNLOCKER_ZONE = 'cli_unlocker';
 
 function isPdf(b: Uint8Array): boolean {
   return b.length >= 5 && String.fromCharCode(...b.slice(0, 5)) === '%PDF-';

@@ -193,7 +193,7 @@ describe('rulebook download fallback', () => {
     const f = (async (u: string, init?: RequestInit) => {
       calls.push(String(u));
       if (String(u).startsWith('https://api.brightdata.com/')) {
-        expect(JSON.parse(String(init?.body))).toMatchObject({ zone: 'web_unlocker1', format: 'raw' });
+        expect(JSON.parse(String(init?.body))).toMatchObject({ zone: 'cli_unlocker', format: 'raw' });
         return new Response(bd.body, { status: bd.status });
       }
       return new Response(direct === 200 ? pdf : 'blocked', { status: direct });
