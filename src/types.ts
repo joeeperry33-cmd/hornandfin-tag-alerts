@@ -38,6 +38,8 @@ export interface Env {
   USER_AGENT: string;
   /** Bright Data API key (secret) for sources whose state page blocks automated checks. */
   BRIGHTDATA_API_KEY?: string;
+  /** Bright Data Web Unlocker zone used when a state site blocks a rulebook download (default web_unlocker1). */
+  BRIGHTDATA_UNLOCKER_ZONE?: string;
   /** Apify API token (secret) for sources read through the owner's Apify tasks. */
   APIFY_TOKEN?: string;
   /** ScrapingDog API key (secret): tried first for Apify sources whose config has "scrapingdog". */

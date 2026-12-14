@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { splitWater, followMatches, parseStockDate, stockingsFromJson, stockingsFromTable, recentOnly, STOCKING_SEED } from '../src/hf/stocking';
 import { extractTables } from '../src/parsers/table';
 import { oddsAt, waterKey } from '../src/hf/tools';
-import { chunkPage, cleanPoints, stateCode } from '../src/hf/data';
+import { chunkPage, cleanPoints, downloadRulebook, stateCode } from '../src/hf/data';
 import { cleanHistory, planPrompt, VOICE } from '../src/hf/claude';
 import { handleRpc } from '../src/hf/mcp';
 import type { Env } from '../src/types';
@@ -182,5 +182,41 @@ describe('stocking seed sources', () => {
       cfg('tn-trout-stocking'),
     );
     expect(rows[0]).toEqual({ water: 'DILLARD PONDS', county: 'GREENE', species: 'RAINBOW', quantity: null, stocked_on: '2026-09-29' });
+  });
+});
+
+describe('rulebook download fallback', () => {
+  const pdf = new TextEncoder().encode('%PDF-1.7 test');
+  const env = { USER_AGENT: 'test', BRIGHTDATA_API_KEY: 'k' } as unknown as Env;
+  const fakeFetch = (direct: number, bd: { status: number; body: Uint8Array | string }) => {
+    const calls: string[] = [];
+    const f = (async (u: string, init?: RequestInit) => {
+      calls.push(String(u));
+      if (String(u).startsWith('https://api.brightdata.com/')) {
+        expect(JSON.parse(String(init?.body))).toMatchObject({ zone: 'web_unlocker1', format: 'raw' });
+        return new Response(bd.body, { status: bd.status });
+      }
+      return new Response(direct === 200 ? pdf : 'blocked', { status: direct });
+    }) as unknown as typeof fetch;
+    return { f, calls };
+  };
+  it('uses the state site when it answers', async () => {
+    const { f, calls } = fakeFetch(200, { status: 200, body: pdf });
+    expect((await downloadRulebook(env, 'https://x.gov/a.pdf', f)).via).toBe('direct');
+    expect(calls).toHaveLength(1);
+  });
+  it('retries through Bright Data when the site blocks us', async () => {
+    const { f, calls } = fakeFetch(403, { status: 200, body: pdf });
+    expect((await downloadRulebook(env, 'https://x.gov/a.pdf', f)).via).toBe('brightdata');
+    expect(calls).toHaveLength(2);
+  });
+  it('does not use Bright Data for a missing file', async () => {
+    const { f, calls } = fakeFetch(404, { status: 200, body: pdf });
+    await expect(downloadRulebook(env, 'https://x.gov/a.pdf', f)).rejects.toThrow('HTTP 404');
+    expect(calls).toHaveLength(1);
+  });
+  it('reports a Bright Data failure with both errors', async () => {
+    const { f } = fakeFetch(403, { status: 200, body: '<html>captcha</html>' });
+    await expect(downloadRulebook(env, 'https://x.gov/a.pdf', f)).rejects.toThrow('HTTP 403; Bright Data returned a page');
   });
 });
